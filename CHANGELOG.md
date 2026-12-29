@@ -1,3 +1,20 @@
+## [1.3.5] - 2026-12-29
+
+### 🐛 Bug Fixes
+
+- *(types)* Handle missing GOP start times in plot
+- *(stats)* Use duration for single-packet chunks (#19)
+
+### 📚 Documentation
+
+- *(readme)* Center project icon artwork
+
+### ⚙️ Miscellaneous Tasks
+
+- Update pre-commit config
+- *(ci)* Publish releases to PyPI with OIDC
+- *(ci)* Restrict workflow permissions and pin actions
+- *(release)* Bump version to 1.3.5
 ## [1.3.4] - 2026-10-11
 
 ### 🐛 Bug Fixes
