@@ -382,6 +382,15 @@ class BitrateStats:
             )
             idx += 1
 
+        # A single packet can have a duration but no PTS (e.g. raw H.264).
+        # There is no second packet from which to infer either value.
+        if len(ret) == 1:
+            duration = float(ret[0]["duration"])
+            if not math.isfinite(duration) or duration <= 0:
+                raise RuntimeError("Cannot calculate bitrate without a packet duration")
+            self.frames = ret
+            return ret
+
         # fix for missing durations, estimate it via PTS
         if default_duration == "NaN":
             ret = self._fix_durations(ret)

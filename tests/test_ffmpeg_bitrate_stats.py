@@ -166,6 +166,25 @@ def test_single_packet_chunks_use_packet_duration(
     assert result["avg_bitrate_over_chunks"] == pytest.approx(result["avg_bitrate"])
 
 
+@pytest.mark.parametrize("has_duration", [True, False])
+def test_single_packet_without_timestamps(has_duration: bool) -> None:
+    packet = {"size": "100", "flags": "K__"}
+    if has_duration:
+        packet["duration_time"] = "0.04"
+    output = json.dumps({"packets": [packet]})
+    stats = BitrateStats("stream.h264", show_progress=False)
+    with mock.patch.object(
+        bitrate_stats_module, "run_command", return_value=(output, "")
+    ):
+        if has_duration:
+            result = stats.calculate_statistics()
+            assert result["bitrate_per_chunk"] == [20.0]
+            assert result["avg_bitrate"] == 20.0
+        else:
+            with pytest.raises(RuntimeError, match="packet duration"):
+                stats.calculate_statistics()
+
+
 @pytest.mark.parametrize("duration", ["NaN", 0.0, -0.04, float("inf")])
 def test_single_packet_without_positive_finite_duration(
     duration: float | Literal["NaN"],
