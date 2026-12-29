@@ -382,6 +382,15 @@ class BitrateStats:
             )
             idx += 1
 
+        # A single packet can have a duration but no PTS (e.g. raw H.264).
+        # There is no second packet from which to infer either value.
+        if len(ret) == 1:
+            duration = float(ret[0]["duration"])
+            if not math.isfinite(duration) or duration <= 0:
+                raise RuntimeError("Cannot calculate bitrate without a packet duration")
+            self.frames = ret
+            return ret
+
         # fix for missing durations, estimate it via PTS
         if default_duration == "NaN":
             ret = self._fix_durations(ret)
@@ -507,8 +516,16 @@ class BitrateStats:
         Returns:
             float: bitrate in kbit/s
         """
-        if len(frame_list) < 2:
+        if not frame_list:
             return math.nan
+        if len(frame_list) == 1:
+            # There is no PTS delta for a lone packet, but ffprobe can report
+            # how long that packet lasts (e.g. for an all-intra video GOP).
+            frame = frame_list[0]
+            duration = float(frame["duration"])
+            if not math.isfinite(duration) or duration <= 0:
+                return math.nan
+            return ((frame["size"] * 8) / 1000) / duration
 
         # sort frames by PTS in case they are unordered
         frame_list.sort(key=lambda x: x["pts"])

@@ -3,9 +3,15 @@
 import contextlib
 import io
 import json
+import math
 import os
+import subprocess
 import sys
+from pathlib import Path
+from typing import Literal
 from unittest import mock
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -120,3 +126,74 @@ class TestBitrates:
             lines = buf.getvalue().rstrip("\n").split("\n")
             assert max(len(line) for line in lines) <= term_width
             assert len(lines) <= term_height
+
+
+@pytest.mark.parametrize(("aggregation", "packet_count"), [("time", 1), ("gop", 3)])
+def test_single_packet_chunks_use_packet_duration(
+    tmp_path: Path, aggregation: Literal["time", "gop"], packet_count: int
+) -> None:
+    video = tmp_path / "all-intra.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=32x32:rate=25",
+            "-frames:v",
+            str(packet_count),
+            "-c:v",
+            "mpeg4",
+            "-g",
+            "1",
+            str(video),
+        ],
+        check=True,
+    )
+
+    stats = BitrateStats(str(video), aggregation=aggregation, show_progress=False)
+    result = stats.calculate_statistics()
+
+    assert result["num_frames"] == packet_count
+    assert all(frame["frame_type"] == "I" for frame in stats.frames)
+    expected = [
+        round(frame["size"] * 8 / (1000 * float(frame["duration"])), 3)
+        for frame in stats.frames
+    ]
+    assert result["bitrate_per_chunk"] == pytest.approx(expected)
+    assert result["avg_bitrate_over_chunks"] == pytest.approx(result["avg_bitrate"])
+
+
+@pytest.mark.parametrize("has_duration", [True, False])
+def test_single_packet_without_timestamps(has_duration: bool) -> None:
+    packet = {"size": "100", "flags": "K__"}
+    if has_duration:
+        packet["duration_time"] = "0.04"
+    output = json.dumps({"packets": [packet]})
+    stats = BitrateStats("stream.h264", show_progress=False)
+    with mock.patch.object(
+        bitrate_stats_module, "run_command", return_value=(output, "")
+    ):
+        if has_duration:
+            result = stats.calculate_statistics()
+            assert result["bitrate_per_chunk"] == [20.0]
+            assert result["avg_bitrate"] == 20.0
+        else:
+            with pytest.raises(RuntimeError, match="packet duration"):
+                stats.calculate_statistics()
+
+
+@pytest.mark.parametrize("duration", ["NaN", 0.0, -0.04, float("inf")])
+def test_single_packet_without_positive_finite_duration(
+    duration: float | Literal["NaN"],
+) -> None:
+    frame: bitrate_stats_module.FrameEntry = {
+        "n": 1,
+        "frame_type": "I",
+        "pts": 0.0,
+        "size": 100,
+        "duration": duration,
+    }
+    assert math.isnan(BitrateStats._bitrate_for_frame_list([frame]))
