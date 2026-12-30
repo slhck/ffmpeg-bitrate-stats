@@ -197,3 +197,48 @@ def test_single_packet_without_positive_finite_duration(
         "duration": duration,
     }
     assert math.isnan(BitrateStats._bitrate_for_frame_list([frame]))
+
+
+@pytest.mark.parametrize("aggregation", ["time", "gop"])
+def test_multi_packet_raw_video_uses_duration_without_pts(
+    tmp_path: Path, aggregation: Literal["time", "gop"]
+) -> None:
+    video = tmp_path / "raw.h264"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=64x64:rate=25",
+            "-frames:v",
+            "4",
+            "-c:v",
+            "libx264",
+            "-g",
+            "25",
+            "-f",
+            "h264",
+            str(video),
+        ],
+        check=True,
+    )
+    stats = BitrateStats(str(video), aggregation=aggregation, show_progress=False)
+    result = stats.calculate_statistics()
+    assert result["num_frames"] == 4
+    assert all(frame["pts"] == "NaN" for frame in stats.frames)
+    assert result["bitrate_per_chunk"] == [result["avg_bitrate"]]
+    assert math.isfinite(result["avg_bitrate"])
+
+
+@pytest.mark.parametrize("pts", [("NaN", 0.04), (0.0, 0.0)])
+def test_chunk_without_usable_pts_span(pts: tuple[float | Literal["NaN"], ...]) -> None:
+    frames: list[bitrate_stats_module.FrameEntry] = [
+        {"n": i + 1, "frame_type": "I", "pts": timestamp, "size": 100, "duration": 0.04}
+        for i, timestamp in enumerate(pts)
+    ]
+    assert BitrateStats._bitrate_for_frame_list(frames) == pytest.approx(20.0)
+    frames[1]["duration"] = "NaN"
+    assert math.isnan(BitrateStats._bitrate_for_frame_list(frames))
