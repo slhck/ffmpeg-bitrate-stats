@@ -128,7 +128,7 @@ Explanation of the fields:
 - `max_bitrate`: Maximum bitrate calculated over the chunks
 - `min_bitrate`: Minimum bitrate calculated over the chunks
 - `max_bitrate_factor`: Relation between peak and average
-- `bitrate_per_chunk`: Individual bitrates for each chunk
+- `bitrate_per_chunk`: Individual bitrates for each chunk. When the chunk has no usable presentation timestamp span (for example, raw H.264), the sum of its packet durations is used if all are positive and finite.
 - `aggregation`: Type of aggregation used
 - `chunk_size`: Size of the chunk (when aggregation is "time")
 - `duration`: Total duration of the stream. It is the sum of all frame durations, where each frame's duration is either based on `duration_time` field in ffmpeg, or the difference between the current and previous frame's PTS.

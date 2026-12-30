@@ -518,23 +518,23 @@ class BitrateStats:
         """
         if not frame_list:
             return math.nan
-        if len(frame_list) == 1:
-            # There is no PTS delta for a lone packet, but ffprobe can report
-            # how long that packet lasts (e.g. for an all-intra video GOP).
-            frame = frame_list[0]
-            duration = float(frame["duration"])
-            if not math.isfinite(duration) or duration <= 0:
+        timestamps = [float(frame["pts"]) for frame in frame_list]
+        duration = (
+            max(timestamps) - min(timestamps)
+            if all(math.isfinite(pts) for pts in timestamps)
+            else 0.0
+        )
+
+        if duration <= 0:
+            # Raw streams can lack PTS even when packet durations are known.
+            # Fall back to the sum of durations for chunks without a usable span.
+            durations = [float(frame["duration"]) for frame in frame_list]
+            if not all(math.isfinite(d) and d > 0 for d in durations):
                 return math.nan
-            return ((frame["size"] * 8) / 1000) / duration
+            duration = sum(durations)
 
-        # sort frames by PTS in case they are unordered
-        frame_list.sort(key=lambda x: x["pts"])
-
-        duration = float(frame_list[-1]["pts"]) - float(frame_list[0]["pts"])
         size = sum(f["size"] for f in frame_list)
-        bitrate = ((size * 8) / 1000) / duration
-
-        return bitrate
+        return ((size * 8) / 1000) / duration
 
     def _calculate_max_min_bitrate(self) -> tuple[float, float]:
         """
